@@ -98,6 +98,10 @@ pre.plan{direction:ltr;text-align:left;font-size:11px;white-space:pre-wrap;margi
         <label class="chk"><input type="checkbox" id="autoExport"> صدّر الفيديو تلقائياً بعد انتهاء التجهيز</label>
         <button id="btnDirector" class="pri">🎬 نفّذ المونتاج</button>
         <button id="btnCopyRef" title="يطبّق ألوان وإيقاع ومقاس الفيديو المرجعي بدون أي مفتاح أو اتصال">🎨 انسخ أسلوب الفيديو المرجعي فقط (بدون مفتاح)</button>
+        <label>أو ألصق خطة جاهزة من «مخرج Claude» (نسخة claude.ai التي تعمل بدون مفتاح)
+          <textarea id="planPaste" style="min-height:64px;direction:ltr;text-align:left" placeholder='{"surah":112,"from":1,"to":4,...}'></textarea>
+        </label>
+        <button id="btnPlan">▶ طبّق الخطة الملصقة</button>
         <div class="log" id="aiLog"></div>
         <div class="note">بدون مفتاح: يعمل فهم بسيط للطلب (اسم السورة والقارئ والأجواء) ونسخ الألوان والإيقاع من الفيديو المرجعي محلياً. مع المفتاح: يقرأ Claude طلبك ولقطات الفيديو ويبني خطة المونتاج كاملة. المفتاح يُرسل من متصفحك مباشرة إلى Anthropic ولا يمرّ بأي خادم آخر — لا تستخدمه على جهاز عام، وضع حد إنفاق له. الذكاء الاصطناعي لا يكتب أي آية: النص يُجلب دائماً من المصدر.</div>
       </div>
@@ -859,6 +863,19 @@ function buildUserContent(req){
   if(REF)txt+=`\n\nفيديو مرجعي يجب تقليد أسلوب مونتاجه${$('#sendFrames').checked?' (اللقطات أعلاه)':' (بدون لقطات، إحصاءات فقط)'}. الإحصاءات: ${JSON.stringify({duration:REF.duration,width:REF.width,height:REF.height,avgBrightness:REF.avgBrightness,cutsPerMinute:REF.cutsPerMinute,motion:REF.motion,vignette:REF.vignette,palette:REF.palette})}`;
   parts.push({type:'text',text:txt});return parts;
 }
+$('#btnPlan').onclick=async()=>{
+  if(directing)return;if(!surahs.length){log('انتظر تحميل قائمة السور أولاً.',true);return}
+  const txt=$('#planPaste').value,i=txt.indexOf('{'),j=txt.lastIndexOf('}');
+  if(i<0||j<i){log('لم أجد خطة JSON في المربع.',true);return}
+  directing=true;$('#btnPlan').disabled=true;
+  try{
+    const plan=JSON.parse(txt.slice(i,j+1));applyPlan(plan);
+    log(`✓ تم تطبيق الخطة: ${plan.summary||'تم ضبط الإعدادات'}${plan.notes?'\nملاحظة: '+plan.notes:''}`,true);
+    await loadContent();
+    if($('#autoExport').checked&&!$('#btnExport').disabled){log('بدء التصدير التلقائي…');startExport()}
+  }catch(e){log('تعذّر تطبيق الخطة: '+e.message,true)}
+  directing=false;$('#btnPlan').disabled=false;
+};
 let directing=false;
 $('#btnDirector').onclick=async()=>{
   if(directing)return;if(!surahs.length){log('انتظر تحميل قائمة السور أولاً.',true);return}
