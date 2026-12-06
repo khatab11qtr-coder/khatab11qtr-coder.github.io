@@ -91,6 +91,10 @@ pre.plan{direction:ltr;text-align:left;font-size:11px;white-space:pre-wrap;margi
           <input type="file" id="refFile" accept="video/*">
         </label>
         <label class="chk"><input type="checkbox" id="sendFrames" checked> السماح بإرسال ٦ لقطات صغيرة من الفيديو المرجعي إلى Claude (الفيديو نفسه لا يُرفع)</label>
+        <div id="deskBox" hidden>
+          <label class="chk"><input type="checkbox" id="useCC" checked> استخدم Claude Code المثبّت على جهازي (يعمل على اشتراكك، بدون مفتاح)</label>
+          <div class="help" id="ccStatus">جارٍ فحص Claude Code…</div>
+        </div>
         <label>مفتاح Anthropic API (يلزم للذكاء الاصطناعي الحقيقي)
           <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off">
         </label>
@@ -876,6 +880,21 @@ $('#btnPlan').onclick=async()=>{
   }catch(e){log('تعذّر تطبيق الخطة: '+e.message,true)}
   directing=false;$('#btnPlan').disabled=false;
 };
+/* ----- جسر تطبيق سطح المكتب: Claude Code المثبّت على الجهاز ----- */
+const DESK=window.qsDesktop||null;
+if(DESK){
+  $('#deskBox').hidden=false;
+  DESK.check().then(r=>{$('#ccStatus').textContent=r.ok?`✓ ${r.version} — سيُستخدم تسجيل دخولك الحالي في Claude Code`:`✗ ${r.error}. ثبّته ثم شغّل claude مرة واحدة وسجّل دخولك.`}).catch(()=>{$('#ccStatus').textContent='تعذّر فحص Claude Code'});
+}
+async function ccPlan(req){
+  const parts=buildUserContent(req),txt=parts[parts.length-1].text;
+  const frames=REF&&$('#sendFrames').checked?REF.frames:[];
+  const note=frames.length?`\n\n(اللقطات محفوظة كملفات ${frames.map((_,i)=>'frame'+(i+1)+'.jpg').join(' و ')} في المجلد الحالي، اقرأها بأداة Read قبل أن تجيب.)`:'';
+  const r=await DESK.plan({prompt:DIRECTOR_SYS+'\n\n'+txt+note+'\n\nأجب بكائن JSON واحد فقط.',frames});
+  if(!r.ok)throw new Error(r.error);
+  const t=r.text,a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('لم يُرجع Claude Code خطة صالحة');
+  return JSON.parse(t.slice(a,b+1));
+}
 let directing=false;
 $('#btnDirector').onclick=async()=>{
   if(directing)return;if(!surahs.length){log('انتظر تحميل قائمة السور أولاً.',true);return}
@@ -883,7 +902,11 @@ $('#btnDirector').onclick=async()=>{
   const req=$('#aiReq').value.trim();
   try{
     let plan,source;
-    if($('#apiKey').value.trim()){
+    if(DESK&&$('#useCC').checked){
+      log('Claude Code يقرأ طلبك'+(REF?' ولقطات الفيديو المرجعي':'')+' ويبني الخطة… (قد يستغرق دقيقة أو أكثر)',true);
+      try{plan=await ccPlan(req);source='Claude Code'}
+      catch(e){log('⚠ تعذّر Claude Code: '+e.message+'\nسيُستخدم الفهم المحلي البسيط بدلاً منه.');plan=localPlan(req,REF);source='محلي'}
+    }else if($('#apiKey').value.trim()){
       log('Claude يقرأ طلبك'+(REF?' ولقطات الفيديو المرجعي':'')+' ويبني خطة المونتاج… (قد يستغرق دقيقة)',true);
       try{plan=await callClaude(buildUserContent(req));source='Claude'}
       catch(e){if(e.message==='NOKEY')throw e;log('⚠ تعذّر استخدام Claude: '+e.message+'\nسيُستخدم الفهم المحلي البسيط بدلاً منه.');plan=localPlan(req,REF);source='محلي'}
