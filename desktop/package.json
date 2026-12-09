@@ -17,7 +17,7 @@
     "appId": "me.kkhatab.quranstudio",
     "productName": "Quran Studio",
     "directories": { "output": "dist" },
-    "files": ["main.js", "preload.js", "cc.js", "www/**"],
+    "files": ["main.js", "preload.js", "cc.js", "stock.js", "www/**"],
     "win": { "target": "portable" },
     "artifactName": "QuranStudio-${version}.exe"
   }
