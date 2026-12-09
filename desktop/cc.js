@@ -2,11 +2,21 @@
 const { spawn } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 
+// يبحث عن Claude Code: أولاً في أماكن التثبيت المعروفة (لا يعتمد على PATH)، ثم في PATH
+function findClaude({ platform = process.platform, home = os.homedir(), env = process.env, exists = fs.existsSync } = {}) {
+  const win = platform === 'win32';
+  const cands = win
+    ? [path.join(home, '.local', 'bin', 'claude.exe'), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs', 'claude', 'claude.exe'), env.APPDATA && path.join(env.APPDATA, 'npm', 'claude.cmd')]
+    : [path.join(home, '.local', 'bin', 'claude'), '/usr/local/bin/claude', '/opt/homebrew/bin/claude'];
+  for (const c of cands) if (c && exists(c)) return { cmd: c, shell: win && /\.cmd$/i.test(c) };
+  return { cmd: 'claude', shell: win };
+}
+
 function run(args, { cwd, input, timeout = 240000 } = {}) {
   return new Promise((resolve, reject) => {
-    const win = process.platform === 'win32';
+    const c = findClaude();
     let p;
-    try { p = spawn('claude', args, { cwd, shell: win, windowsHide: true }); }
+    try { p = spawn(c.shell && /\s/.test(c.cmd) ? `"${c.cmd}"` : c.cmd, args, { cwd, shell: c.shell, windowsHide: true }); }
     catch (e) { return reject(new Error('NOT_FOUND')); }
     let out = '', err = '', done = false;
     const finish = (fn, v) => { if (done) return; done = true; clearTimeout(t); fn(v); };
@@ -54,4 +64,4 @@ async function plan({ prompt, frames = [] }) {
   }
 }
 
-module.exports = { check, plan };
+module.exports = { check, plan, findClaude };
