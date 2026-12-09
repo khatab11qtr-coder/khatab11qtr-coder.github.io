@@ -58,6 +58,7 @@ textarea{width:100%;min-height:92px;background:var(--card2);color:var(--txt);bor
 pre.plan{direction:ltr;text-align:left;font-size:11px;white-space:pre-wrap;margin:6px 0 0;color:#b9c4de}
 .ai{border-color:#e7c36b66}
 @media(max-width:980px){.app{grid-template-columns:1fr}canvas#cv{max-height:70vh}}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -100,6 +101,7 @@ pre.plan{direction:ltr;text-align:left;font-size:11px;white-space:pre-wrap;margi
           <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off">
         </label>
         <label class="chk"><input type="checkbox" id="rememberKey"> تذكّر المفتاح على هذا الجهاز فقط</label>
+        <label class="chk" id="autoBgRow" hidden><input type="checkbox" id="autoBg" checked> اجلب خلفيات 4K مناسبة تلقائياً (المصدر يُختار في قسم «الخلفية»)</label>
         <label class="chk"><input type="checkbox" id="autoExport"> صدّر الفيديو تلقائياً بعد انتهاء التجهيز</label>
         <button id="btnDirector" class="pri">🎬 نفّذ المونتاج</button>
         <button id="btnCopyRef" title="يطبّق ألوان وإيقاع ومقاس الفيديو المرجعي بدون أي مفتاح أو اتصال">🎨 انسخ أسلوب الفيديو المرجعي فقط (بدون مفتاح)</button>
@@ -153,6 +155,32 @@ pre.plan{direction:ltr;text-align:left;font-size:11px;white-space:pre-wrap;margi
           <input type="file" id="bgFile" accept="image/*,video/*,.mov" multiple>
         </label>
         <button id="btnClearBg">إزالة الخلفية المرفوعة</button>
+        <div id="stockBox" hidden style="display:grid;gap:10px;border-top:1px dashed var(--line);padding-top:10px">
+          <b style="color:var(--gold2)">🎞️ خلفيات 4K تلقائية (مجانية)</b>
+          <label>المصدر
+            <select id="stockProv">
+              <option value="commons">Wikimedia Commons — بدون مفتاح</option>
+              <option value="pixabay">Pixabay — مفتاح مجاني (مكتبة أكبر)</option>
+              <option value="pexels">Pexels — لمن عنده مفتاح</option>
+            </select>
+          </label>
+          <label id="pexKeyRow" hidden><span id="keyLbl">المفتاح المجاني</span> — <a id="keyLink" href="https://pixabay.com/api/docs/" target="_blank" rel="noopener" style="color:var(--gold)">احصل عليه من هنا</a>
+            <input type="password" id="pexKey" placeholder="الصق المفتاح" autocomplete="off">
+          </label>
+          <label class="chk" id="saRow"><input type="checkbox" id="allowSA"> اسمح برخص «BY-SA» (تُلزمك بنشر فيديوك بالرخصة نفسها)</label>
+          <label>كلمات البحث بالإنجليزية (سطر لكل مشهد) — يملؤها المخرج الذكي تلقائياً
+            <textarea id="bgQueries" style="min-height:72px;direction:ltr;text-align:left" placeholder="sunset over ocean&#10;night sky stars timelapse"></textarea>
+          </label>
+          <div class="two">
+            <label>الجودة<select id="bgQuality"><option value="uhd">4K</option><option value="hd">Full HD (أخف وأسرع)</option></select></label>
+            <label>عدد المشاهد<input type="number" id="bgCount" min="1" max="8" value="3"></label>
+          </div>
+          <button id="btnStock" class="pri">⬇ اجلب الخلفيات</button>
+          <div class="bar"><i id="stockBar"></i></div>
+          <div class="help" id="stockInfo">تُحفظ في مجلد «Videos\Quran Studio» على جهازك، ولا تُنزّل مرة ثانية إن كانت موجودة.</div>
+          <div class="help" id="stockCredits"></div>
+          <button id="btnStockFolder">📂 افتح مجلد الخلفيات</button>
+        </div>
         <label class="row">موضع النص (أعلى ↔ أسفل)<input type="range" data-k="textPos" min="0.35" max="0.7" step="0.01" value="0.52"></label>
         <label class="row">تعتيم الخلفية<input type="range" data-k="dim" min="0" max="0.9" step="0.01" value="0.35"></label>
         <label class="chk"><input type="checkbox" data-k="kenburns" checked> حركة تقريب بطيئة للصور (Ken Burns)</label>
@@ -221,6 +249,8 @@ pre.plan{direction:ltr;text-align:left;font-size:11px;white-space:pre-wrap;margi
             <option value="1920x1080">16:9 — 1920×1080 (يوتيوب)</option>
             <option value="1280x720">16:9 — 1280×720</option>
             <option value="1080x1080">1:1 — 1080×1080 (إنستغرام)</option>
+            <option value="2160x3840">9:16 — 4K 2160×3840 (جهاز قوي، تصدير بطيء)</option>
+            <option value="3840x2160">16:9 — 4K 3840×2160 (جهاز قوي، تصدير بطيء)</option>
           </select>
         </label>
         <label>معدل الإطارات
@@ -736,7 +766,7 @@ $('#bgFile').onchange=e=>{
     else{const im=new Image();im.src=url;media.push({type:'image',el:im,url})}});
   if(ownActive())setStatus('ملاحظة: «استخدم الفيديو نفسه خلفية» مفعّل في قسم المحتوى، ألغِه لتظهر هذه الخلفيات.');
 };
-function clearBg(){media.forEach(m=>{if(m.type==='video')m.el.pause();URL.revokeObjectURL(m.url)});media=[]}
+function clearBg(){media.forEach(m=>{if(m.type==='video')m.el.pause();if(m.url&&m.url.startsWith('blob:'))URL.revokeObjectURL(m.url)});media=[];const c=$('#stockCredits');if(c)c.textContent=''}
 $('#recFile').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;ensureAudio();stopPlay();
   const info=$('#recInfo');info.textContent='جارٍ قراءة الملف وتحليل الصوت…';
@@ -828,7 +858,7 @@ const SPEC={surah:['i',1,114],from:['i',1,286],to:['i',1,286],reciter:['e',RECIT
   theme:['e',Object.keys(THEMES)],scenes:['e',['single','rotate']],dim:['n',0,0.9],kenburns:['b'],font:['e',['Amiri Quran','Scheherazade New','Noto Naskh Arabic']],
   fs:['n',0.6,1.4],trSize:['n',0.6,1.6],glow:['n',0,1],reveal:['b'],anim:['e',['rise','blur','fade','zoom']],textPos:['n',0.35,0.7],
   header:['b'],showNum:['b'],showReciter:['b'],watermark:['s',60],gap:['n',0,4],lead:['n',0,6],
-  size:['e',['1080x1920','720x1280','1920x1080','1280x720','1080x1080']],fps:['e',[24,30,60]],textColor:['h'],hlColor:['h']};
+  size:['e',['1080x1920','720x1280','1920x1080','1280x720','1080x1080','2160x3840','3840x2160']],fps:['e',[24,30,60]],textColor:['h'],hlColor:['h']};
 const FXSPEC={particles:['n',0,1],rays:['n',0,1],pulse:['n',0,1],vignette:['n',0,1],grain:['n',0,1],frame:['b'],fade:['b']};
 function coerce(sp,v){
   switch(sp[0]){
@@ -852,6 +882,7 @@ function applyPlan(p){
   for(const k in SPEC){if(p[k]===undefined)continue;let v=coerce(SPEC[k],p[k]);if(v===undefined)continue;if(k==='fps')v=parseInt(v);S[k]=v;writeEl(k,v)}
   if(p.fx&&typeof p.fx==='object')for(const k in FXSPEC){if(p.fx[k]===undefined)continue;const v=coerce(FXSPEC[k],p.fx[k]);if(v===undefined)continue;S.fx[k]=v;writeEl('fx.'+k,v)}
   if(Array.isArray(p.sceneThemes))S.sceneThemes=p.sceneThemes.filter(k=>THEMES[k]);
+  if(Array.isArray(p.bgQueries)){const q=p.bgQueries.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim().slice(0,80)).slice(0,8);if(q.length)$('#bgQueries').value=q.join('\n')}
   if(p.theme!==undefined&&THEMES[S.theme]){const th=THEMES[S.theme];if(p.textColor===undefined){S.textColor=th.text;writeEl('textColor',th.text)}if(p.hlColor===undefined){S.hlColor=th.hl;writeEl('hlColor',th.hl)}}
   const sInfo=surahs.find(x=>x.number===S.surah);
   if(sInfo){S.from=clamp(S.from,1,sInfo.numberOfAyahs);S.to=clamp(S.to,S.from,Math.min(sInfo.numberOfAyahs,S.from+59));writeEl('surah',S.surah);writeEl('from',S.from);writeEl('to',S.to);$('#to').max=$('#from').max=sInfo.numberOfAyahs}
@@ -972,7 +1003,9 @@ const DIRECTOR_SYS=`أنت مخرج مونتاج محترف متخصص في ال
 "fx":{"particles":0-1,"rays":0-1,"pulse":0-1,"vignette":0-1,"grain":0-1,"frame":bool,"fade":bool},
 "anim":"rise|blur|fade|zoom","font":"Amiri Quran|Scheherazade New|Noto Naskh Arabic","fs":0.6-1.4,"trSize":0.6-1.6,"glow":0-1,"reveal":bool,"dim":0-0.9,"textPos":0.35-0.7 (مركز النص رأسياً),
 "textColor":"#hex","hlColor":"#hex","header":bool,"showNum":bool,"showReciter":bool,"watermark":"نص قصير","gap":0-4,"lead":0-6,"size":"1080x1920|720x1280|1920x1080|1280x720|1080x1080","fps":24|30|60,
+"bgQueries":["عبارة بحث إنجليزية قصيرة لمشهد خلفية", "..."],
 "summary":"شرح عربي قصير لما اخترته ولماذا","notes":"ما لم تستطع محاكاته (إن وُجد)"}
+bgQueries: من ٢ إلى ٦ عبارات إنجليزية قصيرة (٢–٤ كلمات) للبحث في مكتبات الفيديو المجانية عن مشاهد خلفية حقيقية تناسب الطلب: سماء، غروب، بحر، جبال، سحب، نجوم، صحراء، مطر، طبيعة، مساجد. بدون أشخاص أو وجوه أو حيوانات أليفة أو نصوص أو رموز أديان أخرى. إن وُجد فيديو مرجعي فصِف مشاهده بدقة (مثل: aerial sunset city river، sunset beach waves).
 kind: stars=ليل ونجوم، geo=زخرفة هندسية، nur=أنوار وأشعة، clouds=سحب وفجر، dust=رمال وكثبان. theme=custom يستخدم ألوانك وkind الذي تحدده.`;
 async function callClaude(content){
   const key=$('#apiKey').value.trim();if(!key)throw new Error('NOKEY');
@@ -1025,6 +1058,61 @@ async function ccPlan(req){
   const t=r.text,a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('لم يُرجع Claude Code خطة صالحة');
   return JSON.parse(t.slice(a,b+1));
 }
+/* ----- خلفيات تلقائية من مكتبات مجانية (تطبيق سطح المكتب) ----- */
+function defaultQueries(){
+  const k=(THEMES[S.theme]||THEMES.night).kind;
+  return({stars:['night sky stars timelapse','milky way night sky','starry sky mountains'],geo:['mosque architecture','islamic architecture dome','golden light bokeh'],
+    nur:['sun rays through clouds','light rays forest','clouds timelapse sky'],clouds:['sunrise clouds timelapse','sunset sky clouds','pink sunset ocean'],
+    dust:['desert sand dunes','desert sunset','sand dunes aerial']})[k]||['clouds timelapse sky'];
+}
+let stockBusy=false;
+async function fetchStock(){
+  if(!DESK||!DESK.stockSearch)throw new Error('متاح في تطبيق سطح المكتب فقط');
+  if(stockBusy)throw new Error('الجلب جارٍ بالفعل');
+  const provider=$('#stockProv').value,key=$('#pexKey').value.trim();
+  if(provider!=='commons'&&!key)throw new Error('أدخل المفتاح المجاني لهذا المصدر، أو اختر Wikimedia Commons (بدون مفتاح)');
+  try{localStorage.setItem('qs_prov',provider);if(key)localStorage.setItem('qs_key_'+provider,key)}catch(e){}
+  let qs=$('#bgQueries').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  if(!qs.length){qs=defaultQueries();$('#bgQueries').value=qs.join('\n')}
+  const n=clamp(parseInt($('#bgCount').value)||3,1,8),uhd=$('#bgQuality').value==='uhd';
+  const[w,h]=S.size.split('x').map(Number);const orientation=h>w*1.2?'portrait':w>h*1.2?'landscape':'square';
+  const info=$('#stockInfo'),bar=$('#stockBar');stockBusy=true;$('#btnStock').disabled=true;bar.style.width='2%';
+  let off=null;
+  try{
+    const lists=[];
+    for(const q of qs.slice(0,8)){info.textContent=`بحث: ${q}…`;const r=await DESK.stockSearch({provider,key,query:q,orientation,uhd,allowShareAlike:$('#allowSA').checked});if(!r.ok)throw new Error(r.error);lists.push(r.items.filter(v=>!(v.duration>0&&v.duration<6)))}
+    const picks=[],used=new Set();
+    for(let round=0;picks.length<n&&round<15;round++)for(const L of lists){if(picks.length>=n)break;const v=L.find(x=>!used.has(x.id));if(v){used.add(v.id);picks.push(v)}}
+    if(!picks.length)throw new Error(provider==='commons'?'لم أجد نتائج مناسبة في Wikimedia. جرّب كلمات أعم (مثل sunset أو clouds) أو جودة Full HD.':'لم أجد نتائج مناسبة. غيّر كلمات البحث.');
+    const got=[];let cur=0;
+    off=DESK.onStockProgress(d=>{const f=d.total?d.got/d.total:0;bar.style.width=((cur+f)/picks.length*100)+'%';info.textContent=`تنزيل ${toAr(cur+1)} من ${toAr(picks.length)}… ${d.total?Math.round(f*100)+'%':Math.round(d.got/1048576)+' م.ب'}`});
+    for(const v of picks){
+      const r=await DESK.stockDownload({provider,link:v.file.link,id:v.id,width:v.file.width,height:v.file.height});
+      if(r.ok)got.push({...v,url:r.url});cur++;bar.style.width=(cur/picks.length*100)+'%';
+    }
+    if(!got.length)throw new Error('تعذّر تنزيل الفيديوهات');
+    clearBg();
+    got.forEach(v=>media.push({type:'video',el:makeVideo(v.url,true),url:v.url}));
+    const pname={commons:'Wikimedia Commons',pixabay:'Pixabay',pexels:'Pexels'}[provider];
+    const c=$('#stockCredits');c.textContent=`الفيديوهات من ${pname}: `;
+    got.forEach((v,i)=>{if(i)c.append('، ');const a=document.createElement('a');a.textContent=(v.author||pname)+(v.license?` (${v.license})`:'');a.target='_blank';a.rel='noopener';a.style.color='var(--gold)';if(/^https:\/\//.test(v.page||''))a.href=v.page;c.append(a)});
+    const res=got.map(v=>v.file.width+'×'+v.file.height);
+    info.textContent=`✓ ${toAr(got.length)} مشهد (${res.join('، ')}) — مشهد جديد مع كل آية.`;
+    if(ownActive())info.textContent+=' ملاحظة: ألغِ «استخدم الفيديو نفسه خلفية» لتظهر.';
+    return got.length;
+  }finally{stockBusy=false;$('#btnStock').disabled=false;if(off)off()}
+}
+if(DESK&&DESK.stockSearch){
+  $('#stockBox').hidden=false;$('#autoBgRow').hidden=false;
+  const provUI=()=>{const pv=$('#stockProv').value;$('#pexKeyRow').hidden=pv==='commons';$('#saRow').hidden=pv!=='commons';
+    $('#keyLbl').textContent=pv==='pixabay'?'مفتاح Pixabay المجاني (بعد إنشاء حساب يظهر في صفحة التوثيق)':'مفتاح Pexels';
+    $('#keyLink').href=pv==='pixabay'?'https://pixabay.com/api/docs/':'https://www.pexels.com/api/';
+    try{$('#pexKey').value=localStorage.getItem('qs_key_'+pv)||(pv==='pexels'?localStorage.getItem('qs_pex')||'':'')}catch(e){$('#pexKey').value=''}};
+  try{const pv=localStorage.getItem('qs_prov');if(pv)$('#stockProv').value=pv}catch(e){}
+  $('#stockProv').onchange=provUI;provUI();
+  $('#btnStock').onclick=async()=>{try{await fetchStock()}catch(e){$('#stockInfo').textContent='تعذّر: '+e.message}};
+  $('#btnStockFolder').onclick=()=>DESK.openMediaFolder();
+}
 let directing=false;
 $('#btnDirector').onclick=async()=>{
   if(directing)return;if(!surahs.length){log('انتظر تحميل قائمة السور أولاً.',true);return}
@@ -1045,6 +1133,10 @@ $('#btnDirector').onclick=async()=>{
     log(`✓ الخطة (${source}): ${plan.summary||'تم ضبط الإعدادات'}${plan.notes?'\nملاحظة: '+plan.notes:''}`);
     const det=document.createElement('details');det.innerHTML='<summary style="padding:4px 0;font-size:12px">عرض الخطة التفصيلية</summary>';const pre=document.createElement('pre');pre.className='plan';pre.textContent=JSON.stringify(plan,null,1);det.appendChild(pre);aiLog.appendChild(det);
     await loadContent();
+    if(DESK&&DESK.stockSearch&&$('#autoBg').checked){
+      if($('#stockProv').value!=='commons'&&!$('#pexKey').value.trim())log('ℹ لجلب الخلفيات أدخل المفتاح في قسم «الخلفية» أو اختر Wikimedia Commons (بدون مفتاح).');
+      else{if(!plan.bgQueries)$('#bgQueries').value='';log('جارٍ جلب الخلفيات…');try{await fetchStock();log('✓ تم تجهيز الخلفيات')}catch(e){log('⚠ الخلفيات: '+e.message)}}
+    }
     if($('#autoExport').checked&&!$('#btnExport').disabled){log('بدء التصدير التلقائي…');startExport()}
   }catch(e){log('تعذّر التنفيذ: '+e.message,true)}
   directing=false;btn.disabled=false;
